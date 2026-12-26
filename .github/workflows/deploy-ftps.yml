@@ -67,12 +67,17 @@ jobs:
                   self.host = self._tls_name
                   return resp
 
-          ftp = VerifiedFTP_TLS(tls_name)
-          ftp.connect(host_ip, port)
-          ftp.login(user, password)
-          ftp.prot_p()
-          ftp.set_pasv(True)
-          ftp.voidcmd("TYPE I")
+          def connect_ftp():
+              f = VerifiedFTP_TLS(tls_name)
+              f.timeout = 25
+              f.connect(host_ip, port)
+              f.login(user, password)
+              f.prot_p()
+              f.set_pasv(True)
+              f.voidcmd("TYPE I")
+              return f
+
+          ftp = connect_ftp()
 
           target = target_dir.rstrip("/") or "/"
           ftp.cwd(target)
@@ -125,7 +130,24 @@ jobs:
               if rel != "index.html":
                   ensure_dir(posixpath.dirname(remote_abs))
               data = files[rel]
-              ftp.storbinary("STOR " + remote_abs, io.BytesIO(data))
+              ok_up = False
+              for attempt in range(1, 5):
+                  try:
+                      ftp.storbinary("STOR " + remote_abs, io.BytesIO(data))
+                      ok_up = True
+                      break
+                  except Exception as e:
+                      print(f"Retry upload {rel} attempt {attempt} after {type(e).__name__}", flush=True)
+                      try:
+                          ftp.close()
+                      except Exception:
+                          pass
+                      time.sleep(1)
+                      ftp = connect_ftp()
+                      ftp.cwd(target)
+                      ensure_dir(posixpath.dirname(remote_abs))
+              if not ok_up:
+                  raise RuntimeError("FTPS upload failed after retries for " + rel)
               sz = ftp.size(remote_abs)
               if sz is not None and sz != len(data):
                   raise RuntimeError(f"Size mismatch for {rel}: {sz} != {len(data)}")
@@ -169,9 +191,9 @@ jobs:
               except urllib.error.HTTPError as e:
                   return e.code, e.read()
 
-          expected_sha = hashlib.sha256(files["index.html"].replace(bytes.fromhex("0a"), bytes.fromhex("0a"))).hexdigest()
+          expected_sha = hashlib.sha256(files["index.html"].replace(bytes.fromhex("0d0a"), bytes.fromhex("0a"))).hexdigest()
           st, body = get_https("https://myassardental.com/", origin=True)
-          origin_hash_ok = (hashlib.sha256(body.replace(bytes.fromhex("0a"), bytes.fromhex("0a"))).hexdigest() == expected_sha)
+          origin_hash_ok = (hashlib.sha256(body.replace(bytes.fromhex("0d0a"), bytes.fromhex("0a"))).hexdigest() == expected_sha)
           print(f"Origin HTTPS status={st} sha256_match={origin_hash_ok}", flush=True)
           if st != 200 or not origin_hash_ok:
               raise SystemExit("Origin did not serve the exact new index.html over verified HTTPS.")
@@ -195,7 +217,7 @@ jobs:
           s_st, s_body = get_https("https://myassardental.com/sitemap.xml", origin=True)
           g_st, _ = get_https("https://myassardental.com/.git/config")
           c_st, _ = get_https("https://myassardental.com/")
-          sitemap_pages_ok = all(("myassardental.com/" + pg).encode() in s_body for pg in indexable_pages)
+          sitemap_pages_ok = all(("myassardental.com" + ("/" if pg == "index.html" else "/" + pg)).encode() in s_body for pg in indexable_pages)
           print(f"CDN status={c_st}, pages_ok={sum(1 for v in pages_ok.values() if v)}/7, assets={len(refs)} failed={len(asset_fail)}, sitemap_all={sitemap_pages_ok}, robots={r_st}, sitemap={s_st}, git_config={g_st}", flush=True)
           ok = (c_st == 200 and all(pages_ok.values()) and sitemap_pages_ok and not asset_fail and r_st == 200 and b"myassardental.com/sitemap.xml" in r_body and s_st == 200 and b"myassardental.com" in s_body and g_st in (403, 404, 301, 302))
           if not ok:
