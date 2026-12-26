@@ -1,0 +1,55 @@
+# Enamora V2.1 - Security headers and clean URLs (LiteSpeed / Apache)
+Options -Indexes
+DirectoryIndex index.html
+AddDefaultCharset UTF-8
+ErrorDocument 404 /404.html
+
+<IfModule mod_headers.c>
+  Header always unset Content-Security-Policy
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://wa.me; frame-src 'self'"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  Header always set Strict-Transport-Security "max-age=300"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Allow ACME /.well-known/ challenge files without redirect or dotfile blocks
+  RewriteRule ^\.well-known/ - [L]
+
+  # Block other hidden dotfiles (.git, .env, .htaccess, etc.)
+  RewriteCond %{REQUEST_URI} !^/\.well-known/ [NC]
+  RewriteRule (^|/)\. - [F,L]
+
+  # Block legacy htaccess copy, documents, source files and archives/backups
+  RewriteRule ^htaccess$ - [F,L,NC]
+  RewriteRule \.(?:md|markdown|ini|log|sql|bak|old|orig|backup|zip|tar|gz|tgz|bz2|rar|7z|pdf|ai|psd|sh|py|pyc|ps1|yml|yaml|toml|lock)$ - [F,L,NC]
+
+  # Block public access to internal or obsolete directories without deleting files
+  RewriteRule ^(?:Parallax|333|2222|social|tools)(?:/|$) - [F,L,NC]
+  RewriteRule ^static/partials(?:/|$) - [F,L,NC]
+
+  # Canonical host www -> non-www over HTTPS
+  RewriteCond %{HTTP_HOST} ^www\.myassardental\.com$ [NC]
+  RewriteRule ^(.*)$ https://myassardental.com/$1 [R=301,L]
+
+  # HTTPS enforcement compatible with Cloudflare (checks X-Forwarded-Proto to avoid loops)
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+  RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]
+
+  # 301 legacy .html URLs to clean URLs (THE_REQUEST guard avoids rewrite loops)
+  RewriteCond %{THE_REQUEST} \s/+index\.html(?:[?\s]|$) [NC]
+  RewriteRule ^index\.html$ https://%{HTTP_HOST}/ [R=301,L,QSA]
+
+  RewriteCond %{THE_REQUEST} \s/+[^/\s]+\.html(?:[?\s]|$) [NC]
+  RewriteRule ^(about|services|team|cases|contact|faq)\.html$ https://%{HTTP_HOST}/$1 [R=301,L,QSA]
+
+  # Clean internal routes (serve HTML files without exposing .html extension)
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^(about|services|team|cases|contact|faq)$ $1.html [L,QSA]
+</IfModule>

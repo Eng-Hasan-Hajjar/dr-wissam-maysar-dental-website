@@ -364,14 +364,20 @@
         const tEl = $('#service-modal-title', serviceDialog);
         const kEl = $('#service-modal-kind', serviceDialog);
         const dEl = $('#service-modal-desc', serviceDialog);
-        const iEl = $('#service-modal-icon-use', serviceDialog);
+        const imgEl = $('#service-modal-img', serviceDialog);
         const bookEl = $('#service-modal-book', serviceDialog);
         const waEl = $('#service-modal-wa', serviceDialog);
         if (tEl) tEl.textContent = title;
         if (kEl) kEl.textContent = kind;
         if (dEl) dEl.textContent = desc;
-        if (iEl) iEl.setAttribute('href', icon);
-        if (bookEl) bookEl.href = `contact.html?service=${encodeURIComponent(sVal)}#appointment-form`;
+        if (imgEl) {
+          const art640 = card.getAttribute('data-art');
+          const art320 = card.getAttribute('data-art-small');
+          if (art640) imgEl.src = art640;
+          if (art320 && art640) imgEl.srcset = `${art320} 320w, ${art640} 640w`;
+          imgEl.alt = `رسم توضيحي: ${title}`;
+        }
+        if (bookEl) bookEl.href = `/contact?service=${encodeURIComponent(sVal)}#appointment-form`;
         if (waEl) {
           const msg = `مرحبًا، أرغب بالاستفسار عن خدمة ${title} في مركز Enamora.`;
           waEl.href = `https://wa.me/963999020549?text=${encodeURIComponent(msg)}`;
@@ -684,7 +690,8 @@
       let url;
       try { url = new URL(raw, window.location.href); } catch (_) { return; }
       if (url.origin !== window.location.origin && window.location.protocol !== 'file:') return;
-      if (!url.pathname.endsWith('.html') && !url.pathname.endsWith('/')) return;
+      const cleanPaths = ['/', '/index.html', '/about', '/services', '/team', '/cases', '/contact', '/faq'];
+      if (!cleanPaths.includes(url.pathname)) return;
       e.preventDefault();
       transitionOverlay.classList.add('is-leaving');
       setTimeout(() => { window.location.href = url.href; }, 210);
