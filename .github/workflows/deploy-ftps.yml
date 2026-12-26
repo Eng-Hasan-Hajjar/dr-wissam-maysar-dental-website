@@ -223,10 +223,27 @@ jobs:
               redirect_checks[old_path] = (r_st == 301 and loc == expected_loc)
               print(f"Legacy redirect {old_path}: status={r_st} location={loc}", flush=True)
 
-          cf_st, _, _, _ = get_origin("/about?service=implants", extra_headers={"X-Forwarded-Proto": "https"}, scheme="http")
+          chain_url = "http://myassardental.com/contact.html?service=implants"
+          chain_codes = []
+          for _ in range(6):
+              sp = urllib.parse.urlsplit(chain_url)
+              req_path = (sp.path or "/") + (("?" + sp.query) if sp.query else "")
+              h_st, h_h, _, _ = get_public(req_path, scheme=sp.scheme)
+              chain_codes.append(h_st)
+              loc = h_h.get("location", "")
+              if h_st in (301, 302, 307, 308) and loc:
+                  chain_url = urllib.parse.urljoin(chain_url, loc)
+                  continue
+              break
           plain_st, plain_h, _, _ = get_origin("/about", scheme="http")
-          no_loop_ok = (cf_st == 200 and plain_st == 301 and plain_h.get("location", "").startswith("https://"))
-          print(f"HTTPS checks: cloudflare_xfp_origin_http={cf_st}, plain_http_redirect={plain_st}", flush=True)
+          no_loop_ok = (
+              chain_codes[-1] == 200
+              and chain_url == "https://myassardental.com/contact?service=implants"
+              and len(chain_codes) <= 4
+              and plain_st == 301
+              and plain_h.get("location", "").startswith("https://")
+          )
+          print(f"HTTPS checks: public_http_chain={chain_codes} final={chain_url}, origin_http={plain_st}", flush=True)
 
           nf_st, nf_h, nf_raw, nf_body = get_origin("/nonexistent-v21-pipeline-check-404")
           nf_ok = (nf_st == 404 and b"404" in nf_body)
