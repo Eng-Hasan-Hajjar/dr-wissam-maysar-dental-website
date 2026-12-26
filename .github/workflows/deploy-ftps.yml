@@ -83,6 +83,8 @@ jobs:
           ftp.cwd(target)
           print("Verified remote target directory exists with static/: " + target, flush=True)
 
+          approved_pages = ["index.html", "about.html", "services.html", "team.html", "cases.html", "contact.html", "faq.html", "404.html"]
+          indexable_pages = ["index.html", "about.html", "services.html", "team.html", "cases.html", "contact.html", "faq.html"]
           files = {}
           root = os.getcwd()
           for r, dirs, names in os.walk(root):
@@ -90,11 +92,11 @@ jobs:
               for fn in names:
                   full = os.path.join(r, fn)
                   rel = os.path.relpath(full, root).replace("\\", "/")
-                  if rel in ("index.html", "robots.txt", "sitemap.xml") or rel.startswith("static/"):
+                  if rel in approved_pages or rel in ("robots.txt", "sitemap.xml") or rel.startswith("static/"):
                       with open(full, "rb") as fh:
                           files[rel] = fh.read()
 
-          required = {"index.html", "robots.txt", "sitemap.xml"}
+          required = set(approved_pages) | {"robots.txt", "sitemap.xml"}
           missing = required - set(files.keys())
           if missing:
               raise SystemExit(f"Missing required files in checkout: {missing}")
@@ -175,9 +177,13 @@ jobs:
               raise SystemExit("Origin did not serve the exact new index.html over verified HTTPS.")
 
           txt = body.decode("utf-8", errors="replace")
+          pages_ok = {}
+          for pg in indexable_pages:
+              p_st, p_b = get_https("https://myassardental.com/" + pg, origin=True)
+              pages_ok[pg] = (p_st == 200 and b"<title>" in p_b)
           refs = set()
           for m in re.finditer(r"(?:src|href|poster)\s*=\s*[\"']([^\"']+)[\"']", txt, re.I):
-              u = m.group(1)
+              u = m.group(1).split("#")[0]
               if u.startswith(("static/", "/static/")):
                   refs.add(u if u.startswith("/") else "/" + u)
           asset_fail = []
@@ -189,9 +195,10 @@ jobs:
           s_st, s_body = get_https("https://myassardental.com/sitemap.xml", origin=True)
           g_st, _ = get_https("https://myassardental.com/.git/config")
           c_st, _ = get_https("https://myassardental.com/")
-          print(f"CDN public status={c_st}, assets checked={len(refs)} failed={len(asset_fail)}, robots={r_st}, sitemap={s_st}, git_config={g_st}", flush=True)
-          ok = (c_st == 200 and not asset_fail and r_st == 200 and b"myassardental.com/sitemap.xml" in r_body and s_st == 200 and b"myassardental.com" in s_body and g_st in (403, 404, 301, 302))
+          sitemap_pages_ok = all(("myassardental.com/" + pg).encode() in s_body for pg in indexable_pages)
+          print(f"CDN status={c_st}, pages_ok={sum(1 for v in pages_ok.values() if v)}/7, assets={len(refs)} failed={len(asset_fail)}, sitemap_all={sitemap_pages_ok}, robots={r_st}, sitemap={s_st}, git_config={g_st}", flush=True)
+          ok = (c_st == 200 and all(pages_ok.values()) and sitemap_pages_ok and not asset_fail and r_st == 200 and b"myassardental.com/sitemap.xml" in r_body and s_st == 200 and b"myassardental.com" in s_body and g_st in (403, 404, 301, 302))
           if not ok:
-              raise SystemExit("Post-deploy HTTP checks failed.")
+              raise SystemExit(f"Post-deploy HTTP checks failed: pages={pages_ok}, assets_failed={asset_fail}, sitemap_all={sitemap_pages_ok}")
           print("ALL POST-DEPLOY CHECKS PASSED.", flush=True)
           PYEOF

@@ -1,0 +1,160 @@
+/* Enamora V2.0 — Centralized Design Tokens & Local Typography */
+@font-face {
+  font-family: Cairo; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('../../fonts/cairo-arabic-700-normal.woff2?v=6cc0e96264') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-089F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;
+}
+@font-face {
+  font-family: Cairo; font-style: normal; font-weight: 900; font-display: swap;
+  src: url('../../fonts/cairo-arabic-900-normal.woff2?v=96d83ef3eb') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-089F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;
+}
+@font-face {
+  font-family: Tajawal; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('../../fonts/tajawal-arabic-400-normal.woff2?v=cd6d051375') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-089F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;
+}
+@font-face {
+  font-family: Tajawal; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('../../fonts/tajawal-latin-400-normal.woff2?v=4a2bb3017a') format('woff2');
+  unicode-range: U+0000-024F,U+2000-206F;
+}
+@font-face {
+  font-family: Tajawal; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('../../fonts/tajawal-arabic-700-normal.woff2?v=453a980367') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-089F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;
+}
+@font-face {
+  font-family: Tajawal; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('../../fonts/tajawal-latin-700-normal.woff2?v=773d39d817') format('woff2');
+  unicode-range: U+0000-024F,U+2000-206F;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Brand primitives — preserved from Enamora identity & logo */
+  --brand-purple: #513981;
+  --brand-purple-hover: #3f2a6c;
+  --brand-ink: #252037;
+  --brand-paper: #faf8f3;
+  --brand-white: #fffdf9;
+  --brand-lavender: #eae4fb;
+  --brand-lavender-deep: #d9cef6;
+  --brand-mint: #dbeae3;
+  --brand-deep: #2b233d;
+  --brand-deepest: #211b30;
+
+  /* Supporting accents — derived from logo aqua wordmark & lilac sparkle */
+  --brand-aqua: #3fa7b0;
+  --brand-teal-deep: #14636d;
+  --brand-teal-hover: #0f525b;
+  --brand-aqua-soft: #e2f4f3;
+  --brand-sparkle: #8a7bf5;
+  --brand-sparkle-deep: #6a54d8;
+  --brand-gold-soft: #f6efe3;
+
+  /* Semantic color tokens */
+  --color-bg: #faf8f4;
+  --color-surface: #fffdf9;
+  --color-surface-alt: #f3eef9;
+  --color-surface-teal: #eff8f7;
+  --color-surface-dark: #211b30;
+  --color-surface-dark-2: #2c2440;
+  --color-text: #252037;
+  --color-text-muted: #575062;
+  --color-text-subtle: #6d6678;
+  --color-text-on-dark: #faf8ff;
+  --color-text-on-dark-muted: #d3cbe4;
+  --color-primary: #513981;
+  --color-primary-hover: #3f2a6c;
+  --color-accent: #14636d;
+  --color-accent-bright: #3fa7b0;
+  --color-accent-soft: #e2f4f3;
+  --color-sparkle: #8a7bf5;
+  --color-border: #e3dce8;
+  --color-border-strong: #c7bbd9;
+  --color-border-on-dark: rgba(234, 228, 251, 0.18);
+  --color-focus: #4d2fb3;
+  --color-whatsapp: #147a4f;
+  --color-whatsapp-hover: #0f613e;
+  --color-error: #a32638;
+  --color-backdrop: rgba(25, 18, 40, 0.56);
+
+  /* Brand gradients */
+  --gradient-brand: linear-gradient(135deg, #513981 0%, #6f59d6 48%, #3fa7b0 100%);
+  --gradient-brand-soft: linear-gradient(135deg, #f2ecfd 0%, #e8f6f5 100%);
+  --gradient-sparkle: linear-gradient(120deg, #9d8fff 0%, #8a7bf5 45%, #5fc5cd 100%);
+  --gradient-dark: radial-gradient(circle at 82% 18%, rgba(63, 167, 176, 0.22) 0%, transparent 45%), radial-gradient(circle at 15% 78%, rgba(138, 123, 245, 0.24) 0%, transparent 50%), linear-gradient(145deg, #241c36 0%, #2c2242 55%, #1f2d3c 100%);
+  --gradient-text: linear-gradient(100deg, #3f2a6c 0%, #6a54d8 52%, #14636d 100%);
+
+  /* Typography tokens */
+  --font-body: 'Tajawal', Arial, sans-serif;
+  --font-heading: 'Cairo', 'Tajawal', Arial, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9rem;
+  --text-base: 1rem;
+  --text-md: 1.075rem;
+  --text-lg: 1.2rem;
+  --text-xl: clamp(1.35rem, 2vw, 1.65rem);
+  --text-2xl: clamp(1.75rem, 3vw, 2.5rem);
+  --text-3xl: clamp(2.2rem, 4.4vw, 3.6rem);
+  --text-hero: clamp(2.4rem, 5.4vw, 4.7rem);
+  --leading-tight: 1.26;
+  --leading-body: 1.75;
+
+  /* Spacing tokens */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --gutter: clamp(16px, 4.4vw, 60px);
+  --container: 1240px;
+  --container-narrow: 860px;
+  --section-y: clamp(68px, 8vw, 118px);
+
+  /* Radius tokens */
+  --radius-xs: 8px;
+  --radius-sm: 14px;
+  --radius-md: 20px;
+  --radius-lg: 28px;
+  --radius-xl: 38px;
+  --radius-pill: 999px;
+
+  /* Shadow tokens — soft plum/teal tints */
+  --shadow-xs: 0 2px 8px rgba(43, 35, 61, 0.05);
+  --shadow-sm: 0 8px 24px -12px rgba(43, 35, 61, 0.12);
+  --shadow-md: 0 20px 48px -22px rgba(43, 35, 61, 0.18);
+  --shadow-lg: 0 36px 88px -32px rgba(43, 35, 61, 0.28);
+  --shadow-teal: 0 20px 48px -22px rgba(20, 99, 109, 0.24);
+  --shadow-glow: 0 0 0 1px rgba(138, 123, 245, 0.18), 0 24px 60px -20px rgba(106, 84, 216, 0.28);
+
+  /* Motion tokens */
+  --t-instant: 120ms;
+  --t-fast: 200ms;
+  --t-base: 340ms;
+  --t-slow: 600ms;
+  --t-hero: 900ms;
+  --t-orbit: 36s;
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --reveal-distance: 30px;
+  --hover-lift: -6px;
+
+  /* Layout & z-index tokens */
+  --header-h: 80px;
+  --z-header: 40;
+  --z-progress: 60;
+  --z-drawer: 70;
+  --z-fab: 45;
+  --z-modal: 90;
+}
