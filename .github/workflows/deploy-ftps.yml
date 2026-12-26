@@ -1,0 +1,197 @@
+name: FTPS Deploy Enamora (production)
+
+on:
+  push:
+    branches:
+      - production
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enamora-ftps-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout production branch
+        uses: actions/checkout@v4
+        with:
+          ref: production
+          fetch-depth: 1
+
+      - name: Deploy via verified FTPS and verify live site
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_PORT: ${{ secrets.FTP_PORT }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_TLS_NAME: ${{ secrets.FTP_TLS_NAME }}
+          FTP_TARGET_DIR: ${{ secrets.FTP_TARGET_DIR }}
+        run: |
+          python3 - <<'PYEOF'
+          import ftplib
+          import hashlib
+          import http.client
+          import io
+          import os
+          import posixpath
+          import re
+          import socket
+          import ssl
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          host_ip = os.environ["FTP_HOST"]
+          port = int(os.environ.get("FTP_PORT", "21"))
+          tls_name = os.environ["FTP_TLS_NAME"]
+          user = os.environ["FTP_USER"]
+          password = os.environ["FTP_PASSWORD"]
+          target_dir = os.environ["FTP_TARGET_DIR"]
+
+          class VerifiedFTP_TLS(ftplib.FTP_TLS):
+              def __init__(self, tls_name):
+                  self._tls_name = tls_name
+                  super().__init__(context=ssl.create_default_context())
+                  self.context.check_hostname = True
+                  self.context.verify_mode = ssl.CERT_REQUIRED
+                  self.set_pasv(True)
+
+              def connect(self, ip_addr, port_num=21, timeout=45):
+                  resp = super().connect(ip_addr, port_num, timeout)
+                  self.host = self._tls_name
+                  return resp
+
+          ftp = VerifiedFTP_TLS(tls_name)
+          ftp.connect(host_ip, port)
+          ftp.login(user, password)
+          ftp.prot_p()
+          ftp.set_pasv(True)
+          ftp.voidcmd("TYPE I")
+
+          target = target_dir.rstrip("/") or "/"
+          ftp.cwd(target)
+          if ftp.pwd() != target:
+              print(f"Note: target normalized to {ftp.pwd()}")
+              target = ftp.pwd().rstrip("/") or "/"
+          ftp.cwd(posixpath.join(target, "static"))
+          ftp.cwd(target)
+          print("Verified remote target directory exists with static/: " + target, flush=True)
+
+          files = {}
+          root = os.getcwd()
+          for r, dirs, names in os.walk(root):
+              dirs[:] = [d for d in dirs if d != ".git"]
+              for fn in names:
+                  full = os.path.join(r, fn)
+                  rel = os.path.relpath(full, root).replace("\\", "/")
+                  if rel in ("index.html", "robots.txt", "sitemap.xml") or rel.startswith("static/"):
+                      with open(full, "rb") as fh:
+                          files[rel] = fh.read()
+
+          required = {"index.html", "robots.txt", "sitemap.xml"}
+          missing = required - set(files.keys())
+          if missing:
+              raise SystemExit(f"Missing required files in checkout: {missing}")
+          if "333/" in files or any(k.startswith(("333/", "2222/", "social/", ".github/")) for k in files):
+              raise SystemExit("Forbidden non-production files detected in upload set")
+
+          order = sorted(k for k in files if k != "index.html") + ["index.html"]
+          print(f"Uploading {len(order)} files to {target} (index.html LAST, no deletions)...", flush=True)
+
+          def ensure_dir(abs_dir):
+              cur = ""
+              for part in [p for p in abs_dir.split("/") if p]:
+                  cur = cur + "/" + part
+                  try:
+                      ftp.mkd(cur)
+                  except ftplib.error_perm as e:
+                      try:
+                          save = ftp.pwd()
+                          ftp.cwd(cur)
+                          ftp.cwd(save)
+                      except Exception:
+                          raise RuntimeError(f"Cannot access dir {cur}: {e}")
+
+          for rel in order:
+              remote_abs = posixpath.join(target, rel)
+              if rel != "index.html":
+                  ensure_dir(posixpath.dirname(remote_abs))
+              data = files[rel]
+              ftp.storbinary("STOR " + remote_abs, io.BytesIO(data))
+              sz = ftp.size(remote_abs)
+              if sz is not None and sz != len(data):
+                  raise RuntimeError(f"Size mismatch for {rel}: {sz} != {len(data)}")
+              if rel == "index.html":
+                  print("Uploaded index.html (last).", flush=True)
+
+          for rel in files:
+              if rel in ("index.html", "robots.txt", "sitemap.xml") or rel.endswith((".css", ".js")):
+                  buf = io.BytesIO()
+                  ftp.retrbinary("RETR " + posixpath.join(target, rel), buf.write)
+                  if hashlib.sha256(buf.getvalue()).digest() != hashlib.sha256(files[rel]).digest():
+                      raise RuntimeError("SHA-256 mismatch on server for " + rel)
+          try:
+              ftp.quit()
+          except Exception:
+              ftp.close()
+          print("FTPS upload and server SHA-256 verification passed.", flush=True)
+          password = None
+
+          def get_https(url, origin=False):
+              if origin:
+                  sp = urllib.parse.urlsplit(url)
+                  path = (sp.path or "/") + (("?" + sp.query) if sp.query else "")
+                  ctx = ssl.create_default_context()
+                  ctx.check_hostname = True
+                  ctx.verify_mode = ssl.CERT_REQUIRED
+                  class OriginHTTPS(http.client.HTTPSConnection):
+                      def connect(self):
+                          s = socket.create_connection((self.host, self.port), self.timeout)
+                          self.sock = self._context.wrap_socket(s, server_hostname="myassardental.com")
+                  conn = OriginHTTPS("92.113.19.130", context=ctx, timeout=25)
+                  try:
+                      conn.request("GET", path, headers={"Host": "myassardental.com", "User-Agent": "GHAction-FTPS-Verify", "Cache-Control": "no-cache"})
+                      r = conn.getresponse()
+                      return r.status, r.read()
+                  finally:
+                      conn.close()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "GHAction-FTPS-Verify"}), timeout=25) as r:
+                      return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+
+          expected_sha = hashlib.sha256(files["index.html"].replace(bytes.fromhex("0a"), bytes.fromhex("0a"))).hexdigest()
+          st, body = get_https("https://myassardental.com/", origin=True)
+          origin_hash_ok = (hashlib.sha256(body.replace(bytes.fromhex("0a"), bytes.fromhex("0a"))).hexdigest() == expected_sha)
+          print(f"Origin HTTPS status={st} sha256_match={origin_hash_ok}", flush=True)
+          if st != 200 or not origin_hash_ok:
+              raise SystemExit("Origin did not serve the exact new index.html over verified HTTPS.")
+
+          txt = body.decode("utf-8", errors="replace")
+          refs = set()
+          for m in re.finditer(r"(?:src|href|poster)\s*=\s*[\"']([^\"']+)[\"']", txt, re.I):
+              u = m.group(1)
+              if u.startswith(("static/", "/static/")):
+                  refs.add(u if u.startswith("/") else "/" + u)
+          asset_fail = []
+          for ref in sorted(refs):
+              s, b = get_https("https://myassardental.com" + ref, origin=True)
+              if s != 200 or not b:
+                  asset_fail.append((ref, s))
+          r_st, r_body = get_https("https://myassardental.com/robots.txt", origin=True)
+          s_st, s_body = get_https("https://myassardental.com/sitemap.xml", origin=True)
+          g_st, _ = get_https("https://myassardental.com/.git/config")
+          c_st, _ = get_https("https://myassardental.com/")
+          print(f"CDN public status={c_st}, assets checked={len(refs)} failed={len(asset_fail)}, robots={r_st}, sitemap={s_st}, git_config={g_st}", flush=True)
+          ok = (c_st == 200 and not asset_fail and r_st == 200 and b"myassardental.com/sitemap.xml" in r_body and s_st == 200 and b"myassardental.com" in s_body and g_st in (403, 404, 301, 302))
+          if not ok:
+              raise SystemExit("Post-deploy HTTP checks failed.")
+          print("ALL POST-DEPLOY CHECKS PASSED.", flush=True)
+          PYEOF
